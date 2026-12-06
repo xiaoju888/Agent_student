@@ -1,0 +1,17 @@
+[
+  {
+    "text":"大模型RAG检索生成，可以解决大模型幻觉问题。",
+    "category": "AI知识",
+    "id": 1
+  },
+  {
+    "text":"jsonloader用于读取json结构化数据，构建知识库",
+    "category": "LangChain",
+    "id": 2
+  },
+  {
+    "text":"jq表达式用来筛选json当中我们需要的文本字段。",
+    "category": "LangChain",
+    "id": 3
+  }
+]
