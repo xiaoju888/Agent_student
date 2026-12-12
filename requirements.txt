@@ -225,3 +225,17 @@ oauthlib
 IPython
 prompt-toolkit
 typing-extensions
+
+# FastAPI authentication, forms, async database drivers and Redis
+python-jose[cryptography]
+passlib[bcrypt]
+pwdlib[argon2]
+python-multipart
+email-validator
+aiomysql
+aiosqlite
+asyncpg
+redis
+greenlet
+starlette
+tornado
