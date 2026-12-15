@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 聊天系统</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#1e293b;height:100dvh;display:flex}
+aside{width:260px;max-width:38%;background:#f1f5f9;padding:16px;overflow:auto}main{flex:1;min-width:0;display:flex;flex-direction:column;padding:20px}
+button{border:0;border-radius:8px;padding:10px;cursor:pointer;background:#e2e8f0;color:inherit}button:disabled{opacity:.5;cursor:not-allowed}
+.primary{background:#2563eb;color:white}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:12px}
+.session{display:flex;gap:4px;margin:8px 0}.session button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.active{background:#dbeafe}
+#messages{flex:1;overflow:auto;padding:16px 0}.bubble{max-width:85%;padding:12px 16px;border-radius:12px;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9}.human{margin-left:auto;background:#dbeafe}
+form{display:flex;gap:8px}textarea{flex:1;min-width:0;resize:vertical;border:1px solid #cbd5e1;border-radius:8px;padding:12px;font:inherit}#status{min-height:24px;color:#64748b}
+</style>
+</head>
+<body>
+<aside>
+<h3>历史会话</h3>
+<button class="primary" id="newBtn">＋ 新建对话</button>
+<div id="sessions"></div>
+</aside>
+<main>
+<header><strong id="title">请选择会话</strong><div><span id="username"></span> <button id="logoutBtn">退出登录</button></div></header>
+<div id="messages"></div>
+<p id="status" role="status"></p>
+<form id="chatForm"><textarea id="input" rows="2" placeholder="请输入问题" required></textarea><button class="primary" id="sendBtn" type="submit">发送</button></form>
+</main>
+<script>
+//记录当前会话ID
+let threadId = null;
+let busy = false;
+const byId = id => document.getElementById(id);
+
+//统一请求接口，Cookie由浏览器自动携带
+async function request(url, method = "GET", body = null) {
+    const options = {method:method, headers:{"Content-Type":"application/json"}};
+    if (body !== null) options.body = JSON.stringify(body);
+    const response = await fetch(url, options);
+    if (response.status === 401) {
+        window.location.replace("/login.html");
+        throw new Error("请重新登录");
+    }
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(typeof data.detail === "string" ? data.detail : "请求失败：" + response.status);
+    }
+    return response.json();
+}
+
+//操作期间禁止重复提交
+async function run(action) {
+    if (busy) return;
+    busy = true;
+    byId("sendBtn").disabled = true;
+    byId("status").textContent = "处理中...";
+    try {
+        await action();
+        byId("status").textContent = "";
+    } catch(error) {
+        byId("status").textContent = error.message;
+    } finally {
+        busy = false;
+        byId("sendBtn").disabled = false;
+    }
+}
+
+//渲染历史聊天记录
+function renderChat(session) {
+    threadId = session.thread_id;
+    byId("title").textContent = session.title;
+    byId("messages").replaceChildren();
+    for (const message of session.chat_list) {
+        const div = document.createElement("div");
+        div.className = "bubble " + (message.type === "human" ? "human" : "");
+        div.textContent = (message.type === "human" ? "我：" : "AI：") +
+            (typeof message.content === "string" ? message.content : JSON.stringify(message.content));
+        byId("messages").appendChild(div);
+    }
+    byId("messages").scrollTop = byId("messages").scrollHeight;
+}
+
+//查询并恢复选中的会话
+async function openSession(id) {
+    const session = await request("/redis_session/" + encodeURIComponent(id));
+    renderChat(session);
+}
+
+//加载左侧会话列表
+async function loadSessions(restore = false) {
+    const sessions = await request("/sessions");
+    if (restore && sessions.length) await openSession(sessions[0].thread_id);
+    byId("sessions").replaceChildren();
+    for (const session of sessions) {
+        const row = document.createElement("div");
+        row.className = "session";
+        const open = document.createElement("button");
+        open.textContent = session.title;
+        if (session.thread_id === threadId) open.className = "active";
+        open.onclick = () => run(async () => {
+            await openSession(session.thread_id);
+            await loadSessions();
+        });
+        const del = document.createElement("button");
+        del.textContent = "删除";
+        del.onclick = () => run(async () => {
+            if (!confirm("确定删除此会话？")) return;
+            await request("/session/" + encodeURIComponent(session.thread_id), "DELETE");
+            if (threadId === session.thread_id) {
+                threadId = null;
+                byId("title").textContent = "请选择会话";
+                byId("messages").replaceChildren();
+            }
+            await loadSessions(threadId === null);
+        });
+        row.append(open, del);
+        byId("sessions").append(row);
+    }
+}
+
+//创建新会话
+async function createSession() {
+    renderChat(await request("/session", "POST"));
+    await loadSessions();
+}
+byId("newBtn").onclick = () => run(createSession);
+
+//发送消息，使用当前thread_id恢复上下文
+byId("chatForm").onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+        const input = byId("input").value.trim();
+        if (!input) return;
+        if (!threadId) await createSession();
+        const session = await request("/chat", "POST", {
+            thread_id:threadId,
+            user_input:input
+        });
+        byId("input").value = "";
+        renderChat(session);
+        await loadSessions();
+    });
+};
+
+byId("logoutBtn").onclick = () => run(async () => {
+    await request("/logout", "POST");
+    window.location.replace("/login.html");
+});
+
+//登录进入页面后，自动拉取会话列表并打开最近对话
+run(async () => {
+    const user = await request("/user/info");
+    byId("username").textContent = user.username;
+    await loadSessions(true);
+});
+
+//浏览器后退时重新校验页面
+window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.reload();
+});
+</script>
+</body>
+</html>

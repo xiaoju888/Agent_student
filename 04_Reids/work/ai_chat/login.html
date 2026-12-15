@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录</title>
+<style>
+*{box-sizing:border-box}body{font:16px system-ui;background:#f1f5f9;display:grid;place-items:center;min-height:100vh;margin:0}
+form{width:min(360px,90vw);background:white;padding:32px;border-radius:16px;box-shadow:0 8px 32px #0001}
+input,button{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:1px solid #cbd5e1;font-size:16px}
+button{background:#2563eb;color:white;border:0;cursor:pointer}#msg{color:#be123c;min-height:24px}small{color:#64748b}
+</style>
+</head>
+<body>
+<form id="loginForm">
+<h2>AI 聊天系统</h2>
+<label>用户名<input id="username" required autocomplete="username"></label>
+<label>密码<input id="password" type="password" required autocomplete="current-password"></label>
+<button type="submit">登录</button>
+<p id="msg" role="alert"></p>
+<small>学习账号：zhangsan / 123456</small>
+</form>
+<script>
+document.getElementById("loginForm").addEventListener("submit", async function(event){
+    event.preventDefault();
+    const msg = document.getElementById("msg");
+    try {
+        const response = await fetch("/login", {
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+                username:document.getElementById("username").value,
+                password:document.getElementById("password").value
+            })
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            msg.textContent = data.detail || "登录失败";
+            return;
+        }
+        //浏览器自动保存Cookie，跳转时自动携带
+        window.location.replace("/chat.html");
+    } catch (error) {
+        msg.textContent = "请求失败，请检查FastAPI服务";
+    }
+});
+</script>
+</body>
+</html>

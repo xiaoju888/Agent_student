@@ -42,8 +42,7 @@ def chat(req:ChatReq):
     config={"configurable":{"thread_id":req.thread_id}}
 
     #使用with上下文管理器 拿到redissaver实例 同步上下文
-    with RedisSaver.from_conn_string("redis://:123456@127.0.0.1:6379") as checkpointer:
-        #setup 初始化redis里面需要的索引、幂等执行，索引存在就不会重复创建
+    with RedisSaver.from_conn_string("redis://127.0.0.1:6379/0") as checkpointer:           #setup 初始化redis里面需要的索引、幂等执行，索引存在就不会重复创建
         checkpointer.setup()
         #编译状态图：改在我们的redis检查点存储 开启状态持久化
         graph = builder.compile(checkpointer=checkpointer)
